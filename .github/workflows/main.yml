@@ -1,13 +1,15 @@
+
 name: Gerar APK Android
 
 on:
-  workflow_dispatch:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   build:
+    name: Compilar aplicativo
     runs-on: ubuntu-latest
 
     steps:
@@ -25,11 +27,46 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Descompactar projeto Android
+        run: |
+          ZIP_FILE="FonteDoEntendimento_Projeto_Android.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERRO: arquivo ZIP nao encontrado!"
+            exit 1
+          fi
+
+          mkdir -p projeto
+          unzip -q "$ZIP_FILE" -d projeto
+
+      - name: Localizar projeto Gradle
+        id: localizar
+        run: |
+          SETTINGS_FILE=$(find projeto -name settings.gradle -type f | head -n 1)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            SETTINGS_FILE=$(find projeto -name settings.gradle.kts -type f | head -n 1)
+          fi
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERRO: settings.gradle nao encontrado!"
+            find projeto -maxdepth 4 -type f
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+
+          echo "Diretorio encontrado: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
       - name: Compilar aplicativo
-        run: gradle assembleDebug
+        run: |
+          gradle -p "${{ steps.localizar.outputs.project_dir }}" assembleDebug
 
       - name: Disponibilizar APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fonte-do-Entendimento-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: FonteDoEntendimento-APK
+          path: projeto/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
